@@ -8,13 +8,21 @@
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev": "cf dev",
+    "deploy": "cf deploy"
   },
   "dependencies": {
     "hono": "^4.13.23"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
     "@types/node": "^22.0.0",
-    "typescript": "^6.0.3"
+    "cf": "1.0.0-rc.7",
+    "typescript": "^6.0.3",
+    "vite": "8.4.0"
+  },
+  "overrides": {
+    "ws": "8.23.1"
   }
 }
