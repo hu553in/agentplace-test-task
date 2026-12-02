@@ -51,9 +51,22 @@ Send `Authorization: Bearer <API_TOKEN>` on both methods. Error responses use `{
 2. Create a private JSON file with an `API_TOKEN` key and a generated token as its value.
 3. Run `npm run deploy -- --secrets-file /path/to/private-secrets.json`.
 4. In Agentplace, create an agent on **GPT-6 Luna** with the [agent prompt](agent-prompt.md).
-5. In Builder, add two server-side GET tools named `checkCoffeeStock` and `getDemoOrderStatus`. Point them at your Worker and use the paths and response shapes above. Set a request timeout, send the bearer token from `process.env.API_TOKEN`, and map HTTP errors to plain-language tool results.
+5. In Builder, register the two server-side tools below in the customer chat runtime. Use your deployed Worker as the fixed API origin.
 6. In the project editor, open **Reopen a tab → Configure → Environment**. Add `API_TOKEN` with the same value as the Worker secret. Save and test a lookup in Preview.
 7. Publish the agent with **Public** access. Open its link in a signed-out browser and try both lookups.
+
+### Agentplace tool settings
+
+Trim each string argument and require 1 to 32 characters. Check the format before making the request.
+
+| Tool | Required argument | Format | Worker request | Success body |
+| --- | --- | --- | --- | --- |
+| `checkCoffeeStock` | `sku` | `^COF-[0-9]{3}$` | `GET /v1/stock/{sku}` | `{sku, name, quantity}` |
+| `getDemoOrderStatus` | `orderId` | `^DEMO-[0-9]{4}$` | `GET /v1/orders/{orderId}` | `{id, status}` |
+
+Send the bearer token from `process.env.API_TOKEN`, use a 7,000 ms timeout, and reject redirects. Accept a success only when the returned identifier matches the input. Require nonempty names and statuses and a finite, nonnegative quantity.
+
+Map HTTP `400`, `401`, `403`, and `404` to `invalid_id`, `authentication_failed`, `forbidden`, and `not_found`, respectively. Invalid local IDs also return `invalid_id`. Map all other HTTP errors, missing credentials, request failures, and malformed responses to `unavailable`.
 
 ## Verification
 
