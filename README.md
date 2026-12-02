@@ -1,0 +1,83 @@
+# Coffee Order & Stock Demo
+
+An Agentplace assistant on GPT-6 Luna checks sample coffee inventory and order status through an authenticated Cloudflare Worker. The demo uses product names from the [Square Mile Coffee Roasters catalogue](https://shop.squaremilecoffee.com/). Inventory and orders are synthetic.
+
+- [Open the public agent](https://6uvsm6qallqv.run.agentplace.io/)
+- [Worker API base URL, bearer token required](https://agentplace-test-task.hu553in.workers.dev)
+
+Try **How many units of COF-001 are in stock?** or **What's the status of DEMO-1001?**. These IDs refer to Red Brick and a shipped sample order.
+
+## Run locally
+
+Use Node.js 26.12 or later on the Node 26 release line. See the `engines` field in `package.json` for supported Node 22 and 24 versions.
+
+```sh
+npm ci
+npm test
+npm run typecheck
+printf '%s\n' 'API_TOKEN=local-demo-token' > .dev.vars
+npm run dev -- --host 127.0.0.1 --port 8787
+```
+
+In a second terminal, call the Worker.
+
+```sh
+curl -fsS -H 'Authorization: Bearer local-demo-token' \
+  http://127.0.0.1:8787/v1/stock/COF-001
+# {"sku":"COF-001","name":"Red Brick","quantity":12}
+```
+
+## API
+
+| Method | Path | Identifier | Success body |
+| --- | --- | --- | --- |
+| GET | `/v1/stock/:sku` | `COF-` and three digits | `{sku, name, quantity}` |
+| GET | `/v1/orders/:id` | `DEMO-` and four digits | `{id, status}` |
+
+Send `Authorization: Bearer <API_TOKEN>` on both methods. Error responses use `{ "error": { "code": "...", "message": "..." } }`.
+
+| Status | Error code | Cause |
+| --- | --- | --- |
+| 400 | `INVALID_IDENTIFIER` | The ID format is wrong. |
+| 401 | `UNAUTHORIZED` | The credential is missing or invalid. |
+| 403 | `FORBIDDEN` | The demo credential cannot read `DEMO-1010`. |
+| 404 | `NOT_FOUND` | The record or route is unknown. |
+| 500 | `INTERNAL_ERROR` | An unexpected error prevented the lookup. |
+| 503 | `SERVICE_UNAVAILABLE` | The API secret is missing from the Worker configuration. |
+
+## Deploy and connect
+
+1. Sign in with `npm exec -- cf auth login`. If you deploy a copy, adjust the Worker name in `cloudflare.config.ts`.
+2. Create a private JSON file with an `API_TOKEN` key and a generated token as its value.
+3. Run `npm run deploy -- --secrets-file /path/to/private-secrets.json`.
+4. In Agentplace, create an agent on **GPT-6 Luna** with the [agent prompt](agent-prompt.md).
+5. In Builder, add two server-side GET tools named `checkCoffeeStock` and `getDemoOrderStatus`. Point them at your Worker and use the paths and response shapes above. Set a request timeout, send the bearer token from `process.env.API_TOKEN`, and map HTTP errors to plain-language tool results.
+6. In the project editor, open **Reopen a tab → Configure → Environment**. Add `API_TOKEN` with the same value as the Worker secret. Save and test a lookup in Preview.
+7. Publish the agent with **Public** access. Open its link in a signed-out browser and try both lookups.
+
+## Verification
+
+The 13 fetch-level tests exercise both endpoints, authentication, the access rule, input validation, missing records, and a missing secret. I also ran those tests and the local Worker from a clean checkout. The deployed Worker returned the expected `200`, `400`, `401`, `403`, and `404` responses.
+
+On December 2, 2026, I ran the following checks on the published agent in a signed-out browser. The first and fifth rows start from the two buttons on the home screen.
+
+| Scenario | Input | Agent response | Worker |
+| --- | --- | --- | --- |
+| Stock found | `COF-001` | Red Brick had 12 units in the demo. | 200 |
+| Out of stock | `COF-002` | Decaf Espresso had 0 units in the demo. | 200 |
+| Stock unknown | `COF-999` | No demo stock record matched the SKU. | 404 |
+| Stock ID invalid | `COF-01` | The SKU format was invalid. The agent showed `COF-001` as an example. | No request |
+| Order found | `DEMO-1001` | The demo order was shipped. | 200 |
+| Order unknown | `DEMO-9999` | No demo record matched the order ID. | 404 |
+| Order ID invalid | `ORD-1001` | The order ID format was invalid. The agent showed `DEMO-1001` as an example. | No request |
+| Order refused | `DEMO-1010` | The service denied access to the demo order. | 403 |
+
+I matched the six lookup calls to the Worker log. The published agent handled malformed IDs before calling the Worker. Direct requests with malformed IDs also returned `400`.
+
+## Design notes
+
+Stock and order fixtures live in the Worker. Hono handles routing and bearer authentication, and each handler validates its own identifier before lookup. One sample order is restricted to exercise an authorization refusal with the same credential used for successful calls.
+
+Searching the Agentplace Connections catalogue for HTTP returned no matches. I used Builder to add fixed server-side tools and passed the credential through **Configure → Environment**. The protected Worker requests originate in the Agentplace runtime, and the same environment setting worked after publishing. For a reusable native integration, I would add a typed HTTP action that references a project secret and can test its response contract from Builder.
+
+For production, I would read inventory from the store's inventory system and authorize order lookup against the signed-in customer. The demo key identifies the agent as an API client. A production order endpoint would check ownership before returning status. I would also add per-client limits and monitor tool failures, with alerts for increased error rates.
