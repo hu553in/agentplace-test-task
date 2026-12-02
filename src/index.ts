@@ -45,6 +45,8 @@ app.use('*', async (c, next) => {
   await next()
 })
 
+app.get('/health', (c) => c.json({ status: 'ok' }))
+
 app.get('/v1/stock/:sku', authenticate, (c) => {
   const sku = c.req.param('sku')
   if (!/^COF-[0-9]{3}$/.test(sku)) {

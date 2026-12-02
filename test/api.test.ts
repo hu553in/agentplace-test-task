@@ -30,27 +30,44 @@ async function assertError(response: Response, status: number, code: string) {
   assert.deepEqual(body, { error: { code, message: error.message } })
 }
 
-test('returns the quantity for an in-stock product', async () => {
-  const response = await get('/v1/stock/COF-001')
-  assert.deepEqual(await readJson(response, 200), {
-    sku: 'COF-001',
-    name: 'Red Brick',
-    quantity: 12,
-  })
+test('returns health without authorization or an API secret', async () => {
+  const response = await app.fetch(new Request('https://example.test/health'), {})
+  assert.deepEqual(await readJson(response, 200), { status: 'ok' })
 })
 
-test('returns zero for an out-of-stock product', async () => {
-  const response = await get('/v1/stock/COF-002')
-  assert.deepEqual(await readJson(response, 200), {
-    sku: 'COF-002',
-    name: 'Decaf Espresso',
-    quantity: 0,
-  })
+test('returns stock for all ten sample products', async () => {
+  const expected = [
+    ['Red Brick', 12],
+    ['Decaf Espresso', 0],
+    ['Winter Espresso', 8],
+    ['Shortcut', 19],
+    ['La Cidra', 6],
+    ['KCRS Cooperative', 4],
+    ['Sweetshop', 15],
+    ['Don Cayito', 3],
+    ['La Hondurita', 11],
+    ['Huabal', 7],
+  ] as const
+
+  for (const [index, [name, quantity]] of expected.entries()) {
+    const sku = 'COF-' + String(index + 1).padStart(3, '0')
+    const response = await get('/v1/stock/' + sku)
+    assert.deepEqual(await readJson(response, 200), { sku, name, quantity }, sku)
+  }
 })
 
-test('returns the status of an accessible order', async () => {
-  const response = await get('/v1/orders/DEMO-1001')
-  assert.deepEqual(await readJson(response, 200), { id: 'DEMO-1001', status: 'shipped' })
+test('returns the status of each accessible sample order', async () => {
+  const expected = [
+    'shipped', 'processing', 'delivered',
+    'shipped', 'processing', 'delivered',
+    'processing', 'shipped', 'delivered',
+  ]
+
+  for (const [index, status] of expected.entries()) {
+    const id = 'DEMO-' + (1001 + index)
+    const response = await get('/v1/orders/' + id)
+    assert.deepEqual(await readJson(response, 200), { id, status }, id)
+  }
 })
 
 test('rejects a malformed SKU', async () => {
